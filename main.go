@@ -1,4 +1,4 @@
-// Command terraform-provider-peernode is the Terraform provider for PeerNode (https://peernode.cloud).
+// Command terraform-provider-peernode is the Terraform provider for PeerNode (https://peernode.duckdns.org).
 package main
 
 import (

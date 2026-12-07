@@ -6,7 +6,7 @@ description: |-
 
 # PeerNode Provider
 
-[PeerNode](https://peernode.cloud) runs managed Kubernetes clusters (one vcluster per cluster) on
+[PeerNode](https://peernode.duckdns.org) runs managed Kubernetes clusters (one vcluster per cluster) on
 machines that providers share with the platform. Tenant pods run in gVisor sandboxes; volumes are local
 to the workload with an asynchronous replica on another machine.
 
@@ -43,5 +43,5 @@ variable "peernode_token" {
 
 ### Optional
 
-- `endpoint` (String) PeerNode API endpoint. Defaults to `$PEERNODE_ENDPOINT`, then `https://peernode.cloud`.
+- `endpoint` (String) PeerNode API endpoint. Defaults to `$PEERNODE_ENDPOINT`, then `https://peernode.duckdns.org`.
 - `token` (String, Sensitive) API token (`pnk_...`, created under Settings → API tokens). Defaults to `$PEERNODE_TOKEN`.

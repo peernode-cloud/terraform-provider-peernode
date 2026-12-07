@@ -1,4 +1,4 @@
-// Package client is a small client for the public PeerNode API (https://peernode.cloud/api/v1).
+// Package client is a small client for the public PeerNode API (https://peernode.duckdns.org/api/v1).
 // It depends on nothing but the documented HTTP API, so it can live outside the platform repository.
 package client
 
@@ -17,7 +17,7 @@ import (
 
 // Client calls the PeerNode API with an API token (Authorization: Bearer pnk_...).
 type Client struct {
-	Endpoint  string // e.g. https://peernode.cloud
+	Endpoint  string // e.g. https://peernode.duckdns.org
 	Token     string
 	HTTP      *http.Client
 	UserAgent string

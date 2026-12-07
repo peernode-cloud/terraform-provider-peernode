@@ -1,6 +1,6 @@
 # Terraform provider for PeerNode
 
-Manage [PeerNode](https://peernode.cloud) Kubernetes clusters, storage buckets and S3 access keys with Terraform.
+Manage [PeerNode](https://peernode.duckdns.org) Kubernetes clusters, storage buckets and S3 access keys with Terraform.
 
 ```hcl
 terraform {
@@ -40,7 +40,7 @@ resource "peernode_storage_access_key" "ci" {
 ```
 
 Full documentation: [docs/](docs/) (also on the Terraform Registry). The provider uses only the public
-[PeerNode API](https://peernode.cloud) with an API token.
+[PeerNode API](https://peernode.duckdns.org) with an API token.
 
 ## Development
 

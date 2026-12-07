@@ -15,7 +15,7 @@ import (
 )
 
 // DefaultEndpoint is the public PeerNode API.
-const DefaultEndpoint = "https://peernode.cloud"
+const DefaultEndpoint = "https://peernode.duckdns.org"
 
 var _ provider.Provider = (*peernodeProvider)(nil)
 
@@ -40,7 +40,7 @@ func (p *peernodeProvider) Metadata(_ context.Context, _ provider.MetadataReques
 
 func (p *peernodeProvider) Schema(_ context.Context, _ provider.SchemaRequest, resp *provider.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		MarkdownDescription: "Manage [PeerNode](https://peernode.cloud) resources: Kubernetes clusters and their kubeconfigs, storage buckets (S3-compatible or end-to-end encrypted vaults) and S3 access keys.",
+		MarkdownDescription: "Manage [PeerNode](https://peernode.duckdns.org) resources: Kubernetes clusters and their kubeconfigs, storage buckets (S3-compatible or end-to-end encrypted vaults) and S3 access keys.",
 		Attributes: map[string]schema.Attribute{
 			"endpoint": schema.StringAttribute{
 				MarkdownDescription: "PeerNode API endpoint. Defaults to `$PEERNODE_ENDPOINT`, then `" + DefaultEndpoint + "`.",
