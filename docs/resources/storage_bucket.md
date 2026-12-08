@@ -15,7 +15,8 @@ A storage bucket. `s3` buckets (the default) are used with any S3 tool at `endpo
 ```terraform
 # A private S3-compatible bucket (the default): use it with aws cli, rclone, restic or any S3 SDK.
 resource "peernode_storage_bucket" "backups" {
-  name = "acme-backups"
+  name       = "acme-backups"
+  versioning = true # preserves earlier state or backup objects; cannot be disabled
 }
 
 # A public bucket: anyone can download objects at public_url + key.
@@ -50,6 +51,7 @@ output "assets_url" {
 - `kind` (String) `s3` (default) or `vault`.
 - `node_count` (Number) Storage nodes that hold each file; one of them may be lost. `s3`: 2-17 (default 2). `vault`: 1-17.
 - `visibility` (String) `private` (default for `s3`: every request needs an access key) or `public` (anyone can download objects by URL; listing and uploads still need a key). Changed in place. Not used by `vault` buckets.
+- `versioning` (Boolean) Enable version history for an `s3` bucket. Once enabled, it cannot be disabled. Older versions continue to use storage. Not used by `vault` buckets.
 
 ### Read-Only
 

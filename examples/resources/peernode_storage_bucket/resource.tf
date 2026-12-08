@@ -1,6 +1,7 @@
 # A private S3-compatible bucket (the default): use it with aws cli, rclone, restic or any S3 SDK.
 resource "peernode_storage_bucket" "backups" {
-  name = "acme-backups"
+  name       = "acme-backups"
+  versioning = true # preserves earlier state or backup objects; cannot be disabled
 }
 
 # A public bucket: anyone can download objects at public_url + key.

@@ -38,6 +38,7 @@ type bucketModel struct {
 	Name         types.String `tfsdk:"name"`
 	Kind         types.String `tfsdk:"kind"`
 	Visibility   types.String `tfsdk:"visibility"`
+	Versioning   types.Bool   `tfsdk:"versioning"`
 	NodeCount    types.Int64  `tfsdk:"node_count"`
 	ForceDestroy types.Bool   `tfsdk:"force_destroy"`
 	Endpoint     types.String `tfsdk:"endpoint"`
@@ -70,6 +71,9 @@ func (r *bucketResource) Schema(_ context.Context, _ resource.SchemaRequest, res
 				MarkdownDescription: "`private` (default for `s3`: every request needs an access key) or `public` (anyone can download " +
 					"objects by URL; listing and uploads still need a key). Changed in place. Not used by `vault` buckets.",
 				Validators: []validator.String{stringvalidator.OneOf("private", "public")}},
+			"versioning": schema.BoolAttribute{Optional: true, Computed: true,
+				MarkdownDescription: "Enable version history for an `s3` bucket. Once enabled, it cannot be disabled. " +
+					"Older versions continue to use storage. Not used by `vault` buckets."},
 			"node_count": schema.Int64Attribute{Optional: true, Computed: true,
 				MarkdownDescription: "Storage nodes that hold each file; one of them may be lost. `s3`: 2-17 (default 2). `vault`: 1-17.",
 				PlanModifiers:       []planmodifier.Int64{int64planmodifier.RequiresReplaceIfConfigured(), int64planmodifier.UseStateForUnknown()},
@@ -97,7 +101,7 @@ func (r *bucketResource) Configure(_ context.Context, req resource.ConfigureRequ
 	r.c = c
 }
 
-// ModifyPlan fills the kind-dependent defaults and refuses visibility on vault buckets.
+// ModifyPlan fills kind-dependent defaults and rejects unsupported or irreversible changes.
 func (r *bucketResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
 	if req.Plan.Raw.IsNull() {
 		return
@@ -117,6 +121,23 @@ func (r *bucketResource) ModifyPlan(ctx context.Context, req resource.ModifyPlan
 	} else if !s3 {
 		resp.Diagnostics.AddAttributeError(path.Root("visibility"), "Not used by vault buckets", "Only s3 buckets have a visibility.")
 		return
+	}
+	if !s3 {
+		if !plan.Versioning.IsNull() && !plan.Versioning.IsUnknown() {
+			resp.Diagnostics.AddAttributeError(path.Root("versioning"), "Not used by vault buckets", "Only s3 buckets support version history.")
+			return
+		}
+		plan.Versioning = types.BoolNull()
+	} else if !req.State.Raw.IsNull() {
+		var state bucketModel
+		resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+		if resp.Diagnostics.HasError() {
+			return
+		}
+		if state.Versioning.ValueBool() && !plan.Versioning.IsUnknown() && !plan.Versioning.ValueBool() {
+			resp.Diagnostics.AddAttributeError(path.Root("versioning"), "Version history cannot be disabled", "Remove versioning = false or keep versioning = true.")
+			return
+		}
 	}
 	if plan.NodeCount.IsUnknown() && req.State.Raw.IsNull() {
 		if s3 {
@@ -146,8 +167,10 @@ func (m *bucketModel) fill(b *client.Bucket) {
 	m.Kind = types.StringValue(b.Kind)
 	if b.Kind == "s3" {
 		m.Visibility = types.StringValue(b.Visibility)
+		m.Versioning = types.BoolValue(b.Versioning == "Enabled")
 	} else {
 		m.Visibility = types.StringNull()
+		m.Versioning = types.BoolNull()
 	}
 	m.NodeCount = types.Int64Value(b.Nodes())
 	m.Endpoint = types.StringValue(b.Endpoint)
@@ -175,6 +198,15 @@ func (r *bucketResource) Create(ctx context.Context, req resource.CreateRequest,
 	if err != nil {
 		resp.Diagnostics.AddError("Creating the bucket failed", err.Error())
 		return
+	}
+	if plan.Versioning.ValueBool() {
+		b, err = r.c.EnableBucketVersioning(ctx, b.Name)
+		if err != nil {
+			plan.fill(b)
+			resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
+			resp.Diagnostics.AddError("Enabling version history failed", err.Error())
+			return
+		}
 	}
 	plan.fill(b)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
@@ -214,6 +246,12 @@ func (r *bucketResource) Update(ctx context.Context, req resource.UpdateRequest,
 	if plan.Kind.ValueString() == "s3" && !plan.Visibility.IsNull() && plan.Visibility.ValueString() != b.Visibility {
 		if b, err = r.c.SetBucketVisibility(ctx, b.Name, plan.Visibility.ValueString()); err != nil {
 			resp.Diagnostics.AddError("Changing the visibility failed", err.Error())
+			return
+		}
+	}
+	if plan.Kind.ValueString() == "s3" && plan.Versioning.ValueBool() && b.Versioning != "Enabled" {
+		if b, err = r.c.EnableBucketVersioning(ctx, b.Name); err != nil {
+			resp.Diagnostics.AddError("Enabling version history failed", err.Error())
 			return
 		}
 	}

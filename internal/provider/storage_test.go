@@ -95,10 +95,18 @@ func (s *fakeStorage) serve(w http.ResponseWriter, r *http.Request) {
 		}
 		switch {
 		case tail == "" && r.Method == http.MethodPatch:
-			var in struct{ Visibility string }
+			var in struct{ Visibility, Versioning string }
 			_ = json.NewDecoder(r.Body).Decode(&in)
 			s.patches++
-			b.Visibility = in.Visibility
+			if in.Versioning != "" {
+				if in.Versioning != "Enabled" || b.Kind != "s3" {
+					apiErr(w, 400, "invalid_versioning")
+					return
+				}
+				b.Versioning = "Enabled"
+			} else {
+				b.Visibility = in.Visibility
+			}
 			writeJSON(w, 200, map[string]any{"bucket": s.view(b)})
 		case tail == "" && r.Method == http.MethodDelete:
 			if len(s.objects[name]) > 0 {
@@ -178,11 +186,13 @@ resource "peernode_storage_access_key" "ci" {
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr("peernode_storage_bucket.site", "kind", "s3"),
 					resource.TestCheckResourceAttr("peernode_storage_bucket.site", "visibility", "private"),
+					resource.TestCheckResourceAttr("peernode_storage_bucket.site", "versioning", "false"),
 					resource.TestCheckResourceAttr("peernode_storage_bucket.site", "node_count", "2"),
 					resource.TestCheckResourceAttr("peernode_storage_bucket.site", "endpoint", "https://s3.test"),
 					resource.TestCheckResourceAttr("peernode_storage_bucket.site", "public_url", ""),
 					resource.TestCheckResourceAttr("peernode_storage_bucket.vault", "kind", "vault"),
 					resource.TestCheckNoResourceAttr("peernode_storage_bucket.vault", "visibility"),
+					resource.TestCheckNoResourceAttr("peernode_storage_bucket.vault", "versioning"),
 					resource.TestCheckResourceAttr("peernode_storage_bucket.vault", "node_count", "3"),
 					resource.TestCheckResourceAttr("peernode_storage_access_key.ci", "secret_access_key", "secret-3"),
 					resource.TestCheckResourceAttr("peernode_storage_access_key.ci", "endpoint", "https://s3.test"),
@@ -196,6 +206,7 @@ resource "peernode_storage_access_key" "ci" {
 resource "peernode_storage_bucket" "site" {
   name       = "my-site"
   visibility = "public"
+  versioning = true
 }
 resource "peernode_storage_bucket" "vault" {
   name = "secrets"
@@ -208,11 +219,12 @@ resource "peernode_storage_access_key" "ci" {
 }`,
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttr("peernode_storage_bucket.site", "visibility", "public"),
+					resource.TestCheckResourceAttr("peernode_storage_bucket.site", "versioning", "true"),
 					resource.TestCheckResourceAttr("peernode_storage_bucket.site", "public_url", "https://s3.test/my-site/"),
 					resource.TestCheckResourceAttr("peernode_storage_access_key.ci", "secret_access_key", "secret-3"),
 					func(*terraform.State) error {
-						if st.patches != 1 {
-							return fmt.Errorf("expected one visibility change, got %d", st.patches)
+						if st.patches != 2 {
+							return fmt.Errorf("expected visibility and versioning changes, got %d", st.patches)
 						}
 						return nil
 					},
@@ -224,6 +236,7 @@ resource "peernode_storage_access_key" "ci" {
 resource "peernode_storage_bucket" "site" {
   name          = "my-site"
   visibility    = "public"
+  versioning    = true
   force_destroy = true
 }
 resource "peernode_storage_access_key" "ci" {
@@ -292,6 +305,48 @@ resource "peernode_storage_bucket" "x" {
   node_count = 1
 }`,
 				ExpectError: regexp.MustCompile(`at least 2`),
+			},
+			{
+				Config: `
+resource "peernode_storage_bucket" "x" {
+  name       = "vault-one"
+  kind       = "vault"
+  versioning = true
+}`,
+				ExpectError: regexp.MustCompile(`Only s3 buckets support version history`),
+			},
+		},
+	})
+}
+
+func TestStorageBucketVersioningOnCreate(t *testing.T) {
+	f, factories := setup(t)
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: factories,
+		Steps: []resource.TestStep{
+			{
+				Config: `
+resource "peernode_storage_bucket" "state" {
+  name       = "terraform-state"
+  versioning = true
+}`,
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr("peernode_storage_bucket.state", "versioning", "true"),
+					func(*terraform.State) error {
+						if f.storage.patches != 1 {
+							return fmt.Errorf("expected one versioning change, got %d", f.storage.patches)
+						}
+						return nil
+					},
+				),
+			},
+			{
+				Config: `
+resource "peernode_storage_bucket" "state" {
+  name       = "terraform-state"
+  versioning = false
+}`,
+				ExpectError: regexp.MustCompile(`Version history cannot be disabled`),
 			},
 		},
 	})

@@ -14,6 +14,7 @@ type Bucket struct {
 	Name         string `json:"name"`
 	Kind         string `json:"kind"`
 	Visibility   string `json:"visibility,omitempty"`
+	Versioning   string `json:"versioning,omitempty"`
 	DataShards   int64  `json:"data_shards"`
 	ParityShards int64  `json:"parity_shards"`
 	NodeCount    int64  `json:"node_count"`
@@ -79,6 +80,17 @@ func (c *Client) SetBucketVisibility(ctx context.Context, name, visibility strin
 		Bucket *Bucket `json:"bucket"`
 	}
 	if err := c.Do(ctx, http.MethodPatch, "/api/v1/buckets/"+url.PathEscape(name), map[string]string{"visibility": visibility}, &out); err != nil {
+		return nil, err
+	}
+	return out.Bucket, nil
+}
+
+// EnableBucketVersioning turns on permanent version history for an S3 bucket.
+func (c *Client) EnableBucketVersioning(ctx context.Context, name string) (*Bucket, error) {
+	var out struct {
+		Bucket *Bucket `json:"bucket"`
+	}
+	if err := c.Do(ctx, http.MethodPatch, "/api/v1/buckets/"+url.PathEscape(name), map[string]string{"versioning": "Enabled"}, &out); err != nil {
 		return nil, err
 	}
 	return out.Bucket, nil
