@@ -34,7 +34,7 @@ output "web_hosts" {
 
 - `created_at` (String) Creation time.
 - `hourly_micro` (Number) Hourly price of the reserved size, micro-credits.
-- `mode` (String) `autopilot`, `auto` or `pools`.
+- `mode` (String) `fargate`, `auto` or `pools`.
 - `public_hosts` (List of String) Public HTTPS hostnames.
 - `size_cpu_milli` (Number) CPU, millicores.
 - `size_disk_bytes` (Number) Volumes, bytes.

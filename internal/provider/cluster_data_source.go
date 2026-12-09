@@ -48,7 +48,7 @@ func (d *clusterDataSource) Schema(_ context.Context, _ datasource.SchemaRequest
 		Attributes: map[string]schema.Attribute{
 			"id":                schema.StringAttribute{Optional: true, Computed: true, MarkdownDescription: "Cluster ID."},
 			"name":              schema.StringAttribute{Optional: true, Computed: true, MarkdownDescription: "Cluster name."},
-			"mode":              schema.StringAttribute{Computed: true, MarkdownDescription: "`autopilot`, `auto` or `pools`."},
+			"mode":              schema.StringAttribute{Computed: true, MarkdownDescription: "`fargate`, `auto` or `pools`."},
 			"status":            schema.StringAttribute{Computed: true, MarkdownDescription: "Cluster status."},
 			"public_hosts":      schema.ListAttribute{Computed: true, ElementType: types.StringType, MarkdownDescription: "Public HTTPS hostnames."},
 			"size_cpu_milli":    schema.Int64Attribute{Computed: true, MarkdownDescription: "CPU, millicores."},

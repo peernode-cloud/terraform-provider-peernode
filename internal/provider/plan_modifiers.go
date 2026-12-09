@@ -10,7 +10,7 @@ import (
 // the spec does not change, and leaves it unknown when it does (a resize recomputes it).
 //
 // UseStateForUnknown would be wrong here: after a resize the API returns a new size. Without this,
-// leaving out the optional `autopilot` block made every plan show "known after apply".
+// leaving out the optional `fargate` block made every plan show "known after apply".
 type keepIfSpecUnchanged struct{}
 
 func (keepIfSpecUnchanged) Description(context.Context) string {
@@ -30,7 +30,7 @@ func (keepIfSpecUnchanged) PlanModifyInt64(ctx context.Context, req planmodifier
 		return
 	}
 	same := plan.Mode.Equal(state.Mode) && plan.Auto.Equal(state.Auto) && plan.Pools.Equal(state.Pools) &&
-		(cfg.Autopilot.IsNull() || cfg.Autopilot.Equal(state.Autopilot))
+		(cfg.Fargate.IsNull() || cfg.Fargate.Equal(state.Fargate))
 	if same {
 		resp.PlanValue = req.StateValue
 	}

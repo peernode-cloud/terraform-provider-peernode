@@ -104,7 +104,7 @@ func (c *Client) Do(ctx context.Context, method, path string, body, out any) err
 
 // Kubernetes cluster spec (docs/API.md "Kubernetes clusters").
 
-type AutopilotSpec struct {
+type FargateSpec struct {
 	MaxCPU      float64 `json:"max_cpu"`
 	MaxMemoryGB float64 `json:"max_memory_gb"`
 	MaxDiskGB   int64   `json:"max_disk_gb"`
@@ -127,10 +127,10 @@ type PoolSpec struct {
 }
 
 type Spec struct {
-	Mode      string         `json:"mode"`
-	Autopilot *AutopilotSpec `json:"autopilot,omitempty"`
-	Auto      *AutoSpec      `json:"auto,omitempty"`
-	Pools     []PoolSpec     `json:"pools,omitempty"`
+	Mode    string       `json:"mode"`
+	Fargate *FargateSpec `json:"fargate,omitempty"`
+	Auto    *AutoSpec    `json:"auto,omitempty"`
+	Pools   []PoolSpec   `json:"pools,omitempty"`
 }
 
 type Size struct {
@@ -169,8 +169,8 @@ type clusterEnvelope struct {
 // CreateCluster creates a cluster (POST /api/v1/k8s/clusters).
 func (c *Client) CreateCluster(ctx context.Context, name string, spec Spec) (*Cluster, error) {
 	body := map[string]any{"name": name, "mode": spec.Mode}
-	if spec.Autopilot != nil {
-		body["autopilot"] = spec.Autopilot
+	if spec.Fargate != nil {
+		body["fargate"] = spec.Fargate
 	}
 	if spec.Auto != nil {
 		body["auto"] = spec.Auto

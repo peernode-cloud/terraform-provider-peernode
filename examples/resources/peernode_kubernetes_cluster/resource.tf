@@ -1,12 +1,12 @@
-# Autopilot (default): pay for what the pods request. The cap is optional.
+# Fargate (default): pay for what the pods request. The cap is optional.
 resource "peernode_kubernetes_cluster" "web" {
   name = "web"
 }
 
-# Autopilot with a spending cap.
+# Fargate with a spending cap.
 resource "peernode_kubernetes_cluster" "capped" {
   name      = "capped"
-  autopilot = { max_cpu = 2, max_memory_gb = 4, max_disk_gb = 10 }
+  fargate = { max_cpu = 2, max_memory_gb = 4, max_disk_gb = 10 }
 }
 
 # Auto: a reserved size, placed wherever convenient.

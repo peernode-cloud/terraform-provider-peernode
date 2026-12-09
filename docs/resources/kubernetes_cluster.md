@@ -3,25 +3,25 @@
 page_title: "peernode_kubernetes_cluster Resource - peernode"
 subcategory: ""
 description: |-
-  A managed Kubernetes cluster on PeerNode provider machines (one vcluster per cluster). autopilot (default) pays for what the pods request, up to an optional cap; auto reserves a size and places it where convenient; pools reserves count × (cpu, memory, disk) nodes. The mode and the name cannot change in place; sizes can (resizing does not restart the cluster).
+  A managed Kubernetes cluster on PeerNode provider machines (one vcluster per cluster). Fargate (default) bills pod requests up to an optional cap and requires requests = limits with a 100m CPU / 256Mi per-pod minimum; auto and pools reserve capacity with standard Kubernetes request/limit behavior. gVisor has no overhead in Fargate and 64Mi memory overhead per pod in auto/pools. Mode and name cannot change in place; sizes can (resizing does not restart the cluster).
 ---
 
 # peernode_kubernetes_cluster (Resource)
 
-A managed Kubernetes cluster on PeerNode provider machines (one vcluster per cluster). `autopilot` (default) pays for what the pods request, up to an optional cap; `auto` reserves a size and places it where convenient; `pools` reserves `count × (cpu, memory, disk)` nodes. The mode and the name cannot change in place; sizes can (resizing does not restart the cluster).
+A managed Kubernetes cluster on PeerNode provider machines (one vcluster per cluster). `fargate` (default) bills pod requests up to an optional cap and requires requests = limits with a 100m CPU / 256Mi per-pod minimum; `auto` and `pools` reserve capacity with standard Kubernetes request/limit behavior. gVisor has no overhead in Fargate and 64Mi memory overhead per pod in auto/pools. Mode and name cannot change in place; sizes can (resizing does not restart the cluster).
 
 ## Example Usage
 
 ```terraform
-# Autopilot (default): pay for what the pods request. The cap is optional.
+# Fargate (default): pay for what the pods request. The cap is optional.
 resource "peernode_kubernetes_cluster" "web" {
   name = "web"
 }
 
-# Autopilot with a spending cap.
+# Fargate with a spending cap.
 resource "peernode_kubernetes_cluster" "capped" {
   name      = "capped"
-  autopilot = { max_cpu = 2, max_memory_gb = 4, max_disk_gb = 10 }
+  fargate = { max_cpu = 2, max_memory_gb = 4, max_disk_gb = 10 }
 }
 
 # Auto: a reserved size, placed wherever convenient.
@@ -51,15 +51,15 @@ resource "peernode_kubernetes_cluster" "batch" {
 
 ### Optional
 
-- `auto` (Attributes) Auto mode only: the cluster size, reserved on provider machines and paid for by the hour. (see [below for nested schema](#nestedatt--auto))
-- `autopilot` (Attributes) Autopilot mode only: a cap on what the cluster's pods may request together. When omitted the platform default applies (shown after apply). (see [below for nested schema](#nestedatt--autopilot))
-- `mode` (String) `autopilot` (default), `auto` or `pools`. Changing it replaces the cluster.
-- `pools` (Attributes List) Pools mode only: 1-5 node pools; the first is the default for pods that do not select one. (see [below for nested schema](#nestedatt--pools))
+- `auto` (Attributes) Auto mode only: the cluster size, reserved on provider machines and paid for by the hour. Requests and limits follow Kubernetes defaults; gVisor reserves 64Mi memory per pod and no CPU. (see [below for nested schema](#nestedatt--auto))
+- `fargate` (Attributes) Fargate mode only: a cap on total pod requests. Pods require at least 100m CPU / 256Mi memory and requests equal limits; there is no CPU bursting or overcommit. gVisor shares the pod budget with no additional overhead. When omitted the platform default applies (shown after apply). (see [below for nested schema](#nestedatt--fargate))
+- `mode` (String) `fargate` (default), `auto` or `pools`. Changing it replaces the cluster.
+- `pools` (Attributes List) Pools mode only: 1-5 node pools; the first is the default for pods that do not select one. Pod resource requests/limits follow Kubernetes defaults; gVisor reserves 64Mi memory per pod and no CPU. (see [below for nested schema](#nestedatt--pools))
 
 ### Read-Only
 
 - `created_at` (String) Creation time (RFC 3339).
-- `hourly_micro` (Number) Price of the reserved size per hour in micro-credits (0 for autopilot, which pays for use).
+- `hourly_micro` (Number) Price of the reserved size per hour in micro-credits (0 for fargate, which pays for use).
 - `id` (String) Cluster ID.
 - `public_hosts` (List of String) Public HTTPS hostnames (set once the cluster has a LoadBalancer service).
 - `size_cpu_milli` (Number) The most the pods may request: CPU, millicores.
@@ -82,8 +82,8 @@ Optional:
 - `min_pod_memory_gb` (Number) Guarantee one part of the reservation at least this big (memory, GiB).
 
 
-<a id="nestedatt--autopilot"></a>
-### Nested Schema for `autopilot`
+<a id="nestedatt--fargate"></a>
+### Nested Schema for `fargate`
 
 Required:
 

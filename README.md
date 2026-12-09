@@ -12,7 +12,7 @@ terraform {
 provider "peernode" {} # token from PEERNODE_TOKEN (Settings → API tokens)
 
 resource "peernode_kubernetes_cluster" "web" {
-  name = "web" # autopilot: pay for what the pods request
+  name = "web" # fargate: pay for what the pods request
 }
 
 resource "peernode_kubernetes_kubeconfig" "web" {
@@ -22,7 +22,7 @@ resource "peernode_kubernetes_kubeconfig" "web" {
 
 | | |
 | --- | --- |
-| `peernode_kubernetes_cluster` (resource, data source) | A cluster in `autopilot` (default), `auto` or `pools` mode. Sizes change in place; `name` and `mode` force a new cluster. Import by ID. |
+| `peernode_kubernetes_cluster` (resource, data source) | A cluster in `fargate` (default), `auto` or `pools` mode. Sizes change in place; `name` and `mode` force a new cluster. Import by ID. |
 | `peernode_kubernetes_kubeconfig` (resource) | An admin kubeconfig. Issuing one revokes the previous token; change `keepers` to rotate. |
 | `peernode_storage_bucket` (resource) | An S3-compatible bucket (`kind = "s3"`, default; `visibility` private or public, changed in place) or an end-to-end encrypted `vault`. `force_destroy` deletes the objects with the bucket. Import by name. |
 | `peernode_storage_access_key` (resource) | An S3 access key, optionally limited to one bucket or read-only. The secret is in the state; change `keepers` to rotate. |

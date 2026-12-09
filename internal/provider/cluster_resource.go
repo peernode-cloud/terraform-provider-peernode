@@ -47,7 +47,7 @@ type clusterModel struct {
 	ID          types.String `tfsdk:"id"`
 	Name        types.String `tfsdk:"name"`
 	Mode        types.String `tfsdk:"mode"`
-	Autopilot   types.Object `tfsdk:"autopilot"`
+	Fargate     types.Object `tfsdk:"fargate"`
 	Auto        types.Object `tfsdk:"auto"`
 	Pools       types.List   `tfsdk:"pools"`
 	Status      types.String `tfsdk:"status"`
@@ -60,7 +60,7 @@ type clusterModel struct {
 }
 
 var (
-	autopilotTypes = map[string]attr.Type{
+	fargateTypes = map[string]attr.Type{
 		"max_cpu": types.Float64Type, "max_memory_gb": types.Float64Type, "max_disk_gb": types.Int64Type,
 	}
 	autoTypes = map[string]attr.Type{
@@ -81,7 +81,7 @@ func (r *clusterResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 	keep := []planmodifier.String{stringplanmodifier.UseStateForUnknown()}
 	resp.Schema = schema.Schema{
 		MarkdownDescription: "A managed Kubernetes cluster on PeerNode provider machines (one vcluster per cluster). " +
-			"`autopilot` (default) pays for what the pods request, up to an optional cap; `auto` reserves a size and " +
+			"`fargate` (default) pays for what the pods request, up to an optional cap; `auto` reserves a size and " +
 			"places it where convenient; `pools` reserves `count × (cpu, memory, disk)` nodes. The mode and the name " +
 			"cannot change in place; sizes can (resizing does not restart the cluster).",
 		Attributes: map[string]schema.Attribute{
@@ -92,15 +92,16 @@ func (r *clusterResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 				PlanModifiers:       []planmodifier.String{stringplanmodifier.RequiresReplace()},
 			},
 			"mode": schema.StringAttribute{
-				Optional: true, Computed: true, Default: stringdefault.StaticString("autopilot"),
-				MarkdownDescription: "`autopilot` (default), `auto` or `pools`. Changing it replaces the cluster.",
+				Optional: true, Computed: true, Default: stringdefault.StaticString("fargate"),
+				MarkdownDescription: "`fargate` (default), `auto` or `pools`. Changing it replaces the cluster.",
 				PlanModifiers:       []planmodifier.String{stringplanmodifier.RequiresReplace()},
-				Validators:          []validator.String{stringvalidator.OneOf("autopilot", "auto", "pools")},
+				Validators:          []validator.String{stringvalidator.OneOf("fargate", "auto", "pools")},
 			},
-			"autopilot": schema.SingleNestedAttribute{
+			"fargate": schema.SingleNestedAttribute{
 				Optional: true, Computed: true,
-				MarkdownDescription: "Autopilot mode only: a cap on what the cluster's pods may request together. " +
-					"When omitted the platform default applies (shown after apply).",
+				MarkdownDescription: "Fargate mode only: a cap on what the cluster's pods may request together. " +
+					"Pods require at least 100m CPU / 256Mi memory; requests equal limits, with no CPU bursting or overcommit. " +
+					"gVisor uses the pod's shared budget and has no separate overhead. When omitted the platform default applies (shown after apply).",
 				PlanModifiers: []planmodifier.Object{objectplanmodifier.UseStateForUnknown()},
 				Attributes: map[string]schema.Attribute{
 					"max_cpu":       schema.Float64Attribute{Required: true, MarkdownDescription: "CPU cores."},
@@ -110,7 +111,8 @@ func (r *clusterResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 			},
 			"auto": schema.SingleNestedAttribute{
 				Optional:            true,
-				MarkdownDescription: "Auto mode only: the cluster size, reserved on provider machines and paid for by the hour.",
+				MarkdownDescription: "Auto mode only: the cluster size, reserved on provider machines and paid for by the hour. " +
+					"Requests and limits follow Kubernetes defaults; gVisor reserves 64Mi memory per pod and no CPU.",
 				Attributes: map[string]schema.Attribute{
 					"cpu":       schema.Float64Attribute{Required: true, MarkdownDescription: "CPU cores (0.5-256)."},
 					"memory_gb": schema.Float64Attribute{Required: true, MarkdownDescription: "Memory, GiB (0.5-1024)."},
@@ -124,7 +126,8 @@ func (r *clusterResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 			},
 			"pools": schema.ListNestedAttribute{
 				Optional:            true,
-				MarkdownDescription: "Pools mode only: 1-5 node pools; the first is the default for pods that do not select one.",
+				MarkdownDescription: "Pools mode only: 1-5 node pools; the first is the default for pods that do not select one. " +
+					"Pod request/limit behavior follows Kubernetes defaults; gVisor reserves 64Mi memory per pod and no CPU.",
 				Validators:          []validator.List{listvalidator.SizeBetween(1, 5)},
 				NestedObject: schema.NestedAttributeObject{
 					Attributes: map[string]schema.Attribute{
@@ -142,7 +145,7 @@ func (r *clusterResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 			"size_cpu_milli":    schema.Int64Attribute{Computed: true, PlanModifiers: []planmodifier.Int64{keepIfSpecUnchanged{}}, MarkdownDescription: "The most the pods may request: CPU, millicores."},
 			"size_memory_bytes": schema.Int64Attribute{Computed: true, PlanModifiers: []planmodifier.Int64{keepIfSpecUnchanged{}}, MarkdownDescription: "The most the pods may request: memory, bytes."},
 			"size_disk_bytes":   schema.Int64Attribute{Computed: true, PlanModifiers: []planmodifier.Int64{keepIfSpecUnchanged{}}, MarkdownDescription: "Volumes, bytes."},
-			"hourly_micro":      schema.Int64Attribute{Computed: true, PlanModifiers: []planmodifier.Int64{keepIfSpecUnchanged{}}, MarkdownDescription: "Price of the reserved size per hour in micro-credits (0 for autopilot, which pays for use)."},
+			"hourly_micro":      schema.Int64Attribute{Computed: true, PlanModifiers: []planmodifier.Int64{keepIfSpecUnchanged{}}, MarkdownDescription: "Price of the reserved size per hour in micro-credits (0 for fargate, which pays for use)."},
 			"created_at":        schema.StringAttribute{Computed: true, MarkdownDescription: "Creation time (RFC 3339).", PlanModifiers: keep},
 		},
 	}
@@ -168,14 +171,14 @@ func (r *clusterResource) ValidateConfig(ctx context.Context, req resource.Valid
 	}
 	mode := m.Mode.ValueString()
 	if m.Mode.IsNull() {
-		mode = "autopilot"
+		mode = "fargate"
 	}
 	set := func(v attr.Value) bool { return !v.IsNull() }
 	bad := func(attr, why string) {
 		resp.Diagnostics.AddAttributeError(path.Root(attr), "Invalid cluster spec", why)
 	}
 	switch mode {
-	case "autopilot":
+	case "fargate":
 		if set(m.Auto) {
 			bad("auto", "`auto` is only allowed with mode = \"auto\".")
 		}
@@ -186,8 +189,8 @@ func (r *clusterResource) ValidateConfig(ctx context.Context, req resource.Valid
 		if !set(m.Auto) && !m.Auto.IsUnknown() {
 			bad("auto", "mode = \"auto\" needs an `auto` block with the cluster size.")
 		}
-		if set(m.Autopilot) {
-			bad("autopilot", "`autopilot` is only allowed with mode = \"autopilot\".")
+		if set(m.Fargate) {
+			bad("fargate", "`fargate` is only allowed with mode = \"fargate\".")
 		}
 		if set(m.Pools) {
 			bad("pools", "`pools` is only allowed with mode = \"pools\".")
@@ -196,8 +199,8 @@ func (r *clusterResource) ValidateConfig(ctx context.Context, req resource.Valid
 		if !set(m.Pools) && !m.Pools.IsUnknown() {
 			bad("pools", "mode = \"pools\" needs at least one pool.")
 		}
-		if set(m.Autopilot) {
-			bad("autopilot", "`autopilot` is only allowed with mode = \"autopilot\".")
+		if set(m.Fargate) {
+			bad("fargate", "`fargate` is only allowed with mode = \"fargate\".")
 		}
 		if set(m.Auto) {
 			bad("auto", "`auto` is only allowed with mode = \"auto\".")
@@ -210,16 +213,16 @@ func (m *clusterModel) spec(ctx context.Context) (client.Spec, diag.Diagnostics)
 	var diags diag.Diagnostics
 	s := client.Spec{Mode: m.Mode.ValueString()}
 	if s.Mode == "" {
-		s.Mode = "autopilot"
+		s.Mode = "fargate"
 	}
-	if !m.Autopilot.IsNull() && !m.Autopilot.IsUnknown() {
+	if !m.Fargate.IsNull() && !m.Fargate.IsUnknown() {
 		var a struct {
 			MaxCPU      types.Float64 `tfsdk:"max_cpu"`
 			MaxMemoryGB types.Float64 `tfsdk:"max_memory_gb"`
 			MaxDiskGB   types.Int64   `tfsdk:"max_disk_gb"`
 		}
-		diags.Append(m.Autopilot.As(ctx, &a, objectAs)...)
-		s.Autopilot = &client.AutopilotSpec{MaxCPU: a.MaxCPU.ValueFloat64(), MaxMemoryGB: a.MaxMemoryGB.ValueFloat64(), MaxDiskGB: a.MaxDiskGB.ValueInt64()}
+		diags.Append(m.Fargate.As(ctx, &a, objectAs)...)
+		s.Fargate = &client.FargateSpec{MaxCPU: a.MaxCPU.ValueFloat64(), MaxMemoryGB: a.MaxMemoryGB.ValueFloat64(), MaxDiskGB: a.MaxDiskGB.ValueInt64()}
 	}
 	if !m.Auto.IsNull() && !m.Auto.IsUnknown() {
 		var a struct {
@@ -256,13 +259,13 @@ func (m *clusterModel) fill(cl *client.Cluster) diag.Diagnostics {
 	m.ID = types.StringValue(cl.ID)
 	m.Name = types.StringValue(cl.Name)
 	m.Mode = types.StringValue(cl.Spec.Mode)
-	m.Autopilot = types.ObjectNull(autopilotTypes)
-	if a := cl.Spec.Autopilot; a != nil {
-		v, d := types.ObjectValue(autopilotTypes, map[string]attr.Value{
+	m.Fargate = types.ObjectNull(fargateTypes)
+	if a := cl.Spec.Fargate; a != nil {
+		v, d := types.ObjectValue(fargateTypes, map[string]attr.Value{
 			"max_cpu": types.Float64Value(a.MaxCPU), "max_memory_gb": types.Float64Value(a.MaxMemoryGB), "max_disk_gb": types.Int64Value(a.MaxDiskGB),
 		})
 		diags.Append(d...)
-		m.Autopilot = v
+		m.Fargate = v
 	}
 	m.Auto = types.ObjectNull(autoTypes)
 	if a := cl.Spec.Auto; a != nil {
@@ -373,10 +376,10 @@ func (r *clusterResource) Update(ctx context.Context, req resource.UpdateRequest
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	if spec.Mode == "autopilot" && spec.Autopilot == nil {
+	if spec.Mode == "fargate" && spec.Fargate == nil {
 		// The cap was removed from the configuration: keep the current one (the API needs a value).
 		old, _ := state.spec(ctx)
-		spec.Autopilot = old.Autopilot
+		spec.Fargate = old.Fargate
 	}
 	id := state.ID.ValueString()
 	if _, err := r.c.UpdateSpec(ctx, id, spec); err != nil {

@@ -50,8 +50,8 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 func sized(cl *client.Cluster) {
 	s := cl.Spec
 	switch s.Mode {
-	case "autopilot":
-		cl.Size = client.Size{CPUMilli: int64(s.Autopilot.MaxCPU * 1000), MemoryBytes: int64(s.Autopilot.MaxMemoryGB * (1 << 30)), DiskBytes: s.Autopilot.MaxDiskGB << 30}
+	case "fargate":
+		cl.Size = client.Size{CPUMilli: int64(s.Fargate.MaxCPU * 1000), MemoryBytes: int64(s.Fargate.MaxMemoryGB * (1 << 30)), DiskBytes: s.Fargate.MaxDiskGB << 30}
 		cl.HourlyMicro = 0
 	case "auto":
 		cl.Size = client.Size{CPUMilli: int64(s.Auto.CPU * 1000), MemoryBytes: int64(s.Auto.MemoryGB * (1 << 30)), DiskBytes: s.Auto.DiskGB << 30}
@@ -69,20 +69,20 @@ func sized(cl *client.Cluster) {
 
 func normalize(s *client.Spec) bool {
 	if s.Mode == "" {
-		s.Mode = "autopilot"
+		s.Mode = "fargate"
 	}
 	switch s.Mode {
-	case "autopilot":
+	case "fargate":
 		if s.Auto != nil || len(s.Pools) > 0 {
 			return false
 		}
-		if s.Autopilot == nil {
-			s.Autopilot = &client.AutopilotSpec{MaxCPU: 4, MaxMemoryGB: 8, MaxDiskGB: 20}
+		if s.Fargate == nil {
+			s.Fargate = &client.FargateSpec{MaxCPU: 4, MaxMemoryGB: 8, MaxDiskGB: 20}
 		}
 	case "auto":
-		return s.Auto != nil && s.Autopilot == nil && len(s.Pools) == 0
+		return s.Auto != nil && s.Fargate == nil && len(s.Pools) == 0
 	case "pools":
-		return len(s.Pools) > 0 && s.Autopilot == nil && s.Auto == nil
+		return len(s.Pools) > 0 && s.Fargate == nil && s.Auto == nil
 	default:
 		return false
 	}
@@ -190,7 +190,7 @@ func setup(t *testing.T) (*fakeAPI, map[string]func() (tfprotov6.ProviderServer,
 	}
 }
 
-func TestAutopilotClusterLifecycle(t *testing.T) {
+func TestFargateClusterLifecycle(t *testing.T) {
 	f, factories := setup(t)
 	resource.UnitTest(t, resource.TestCase{
 		ProtoV6ProviderFactories: factories,
@@ -205,10 +205,10 @@ data "peernode_kubernetes_cluster" "by_name" {
   depends_on = [peernode_kubernetes_cluster.a]
 }`,
 				Check: resource.ComposeAggregateTestCheckFunc(
-					resource.TestCheckResourceAttr("peernode_kubernetes_cluster.a", "mode", "autopilot"),
+					resource.TestCheckResourceAttr("peernode_kubernetes_cluster.a", "mode", "fargate"),
 					resource.TestCheckResourceAttr("peernode_kubernetes_cluster.a", "status", "ready"),
-					resource.TestCheckResourceAttr("peernode_kubernetes_cluster.a", "autopilot.max_cpu", "4"),
-					resource.TestCheckResourceAttr("peernode_kubernetes_cluster.a", "autopilot.max_disk_gb", "20"),
+					resource.TestCheckResourceAttr("peernode_kubernetes_cluster.a", "fargate.max_cpu", "4"),
+					resource.TestCheckResourceAttr("peernode_kubernetes_cluster.a", "fargate.max_disk_gb", "20"),
 					resource.TestCheckResourceAttr("peernode_kubernetes_cluster.a", "size_cpu_milli", "4000"),
 					resource.TestCheckResourceAttr("peernode_kubernetes_kubeconfig.a", "filename", "web.kubeconfig"),
 					resource.TestMatchResourceAttr("peernode_kubernetes_kubeconfig.a", "kubeconfig", regexp.MustCompile("token 1")),
@@ -220,11 +220,11 @@ data "peernode_kubernetes_cluster" "by_name" {
 				Config: `
 resource "peernode_kubernetes_cluster" "a" {
   name      = "web"
-  autopilot = { max_cpu = 2.5, max_memory_gb = 4, max_disk_gb = 10 }
+  fargate = { max_cpu = 2.5, max_memory_gb = 4, max_disk_gb = 10 }
 }
 resource "peernode_kubernetes_kubeconfig" "a" { cluster_id = peernode_kubernetes_cluster.a.id }`,
 				Check: resource.ComposeAggregateTestCheckFunc(
-					resource.TestCheckResourceAttr("peernode_kubernetes_cluster.a", "autopilot.max_cpu", "2.5"),
+					resource.TestCheckResourceAttr("peernode_kubernetes_cluster.a", "fargate.max_cpu", "2.5"),
 					resource.TestCheckResourceAttr("peernode_kubernetes_cluster.a", "size_cpu_milli", "2500"),
 					resource.TestMatchResourceAttr("peernode_kubernetes_kubeconfig.a", "kubeconfig", regexp.MustCompile("token 1")),
 					func(*terraform.State) error {
@@ -240,7 +240,7 @@ resource "peernode_kubernetes_kubeconfig" "a" { cluster_id = peernode_kubernetes
 				Config: `
 resource "peernode_kubernetes_cluster" "a" {
   name      = "web"
-  autopilot = { max_cpu = 2.5, max_memory_gb = 4, max_disk_gb = 10 }
+  fargate = { max_cpu = 2.5, max_memory_gb = 4, max_disk_gb = 10 }
 }
 resource "peernode_kubernetes_kubeconfig" "a" {
   cluster_id = peernode_kubernetes_cluster.a.id
@@ -289,7 +289,7 @@ resource "peernode_kubernetes_cluster" "x" {
 					resource.TestCheckResourceAttr("peernode_kubernetes_cluster.p", "pools.#", "2"),
 					resource.TestCheckResourceAttr("peernode_kubernetes_cluster.p", "pools.0.disk_gb", "0"),
 					resource.TestCheckResourceAttr("peernode_kubernetes_cluster.p", "size_cpu_milli", "1500"),
-					resource.TestCheckNoResourceAttr("peernode_kubernetes_cluster.p", "autopilot.max_cpu"),
+					resource.TestCheckNoResourceAttr("peernode_kubernetes_cluster.p", "fargate.max_cpu"),
 					resource.TestCheckResourceAttr("peernode_kubernetes_cluster.x", "auto.cpu", "1.5"),
 					resource.TestCheckResourceAttr("peernode_kubernetes_cluster.x", "auto.disk_gb", "0"),
 					resource.TestCheckNoResourceAttr("peernode_kubernetes_cluster.x", "auto.min_pod_cpu"),
@@ -353,7 +353,7 @@ func TestValidation(t *testing.T) {
 	for name, cfg := range map[string]string{
 		"auto without size":   "resource \"peernode_kubernetes_cluster\" \"a\" {\n name = \"v\"\n mode = \"auto\"\n}",
 		"pools without pools": "resource \"peernode_kubernetes_cluster\" \"a\" {\n name = \"v\"\n mode = \"pools\"\n}",
-		"pools in autopilot":  "resource \"peernode_kubernetes_cluster\" \"a\" {\n name = \"v\"\n pools = [{ name = \"a\", count = 1, cpu = 1, memory_gb = 1 }]\n}",
+		"pools in fargate":    "resource \"peernode_kubernetes_cluster\" \"a\" {\n name = \"v\"\n pools = [{ name = \"a\", count = 1, cpu = 1, memory_gb = 1 }]\n}",
 		"unknown mode":        "resource \"peernode_kubernetes_cluster\" \"a\" {\n name = \"v\"\n mode = \"spot\"\n}",
 	} {
 		t.Run(name, func(t *testing.T) {
