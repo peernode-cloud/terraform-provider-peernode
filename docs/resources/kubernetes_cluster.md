@@ -3,7 +3,7 @@
 page_title: "peernode_kubernetes_cluster Resource - peernode"
 subcategory: ""
 description: |-
-  A managed Kubernetes cluster on PeerNode provider machines (one vcluster per cluster). Fargate (default) bills pod requests up to an optional cap and requires requests = limits with a 100m CPU / 256Mi per-pod minimum; auto and pools reserve capacity with standard Kubernetes request/limit behavior. gVisor has no overhead in Fargate and 64Mi memory overhead per pod in auto/pools. Mode and name cannot change in place; sizes can (resizing does not restart the cluster).
+  A managed Kubernetes cluster on PeerNode provider machines (one vcluster per cluster). Fargate (default) bills pod requests up to an optional cap, raises requests below a 100m CPU / 256Mi pod-level floor, and sets requests = limits; auto and pools reserve capacity with standard Kubernetes request/limit behavior. gVisor has no overhead in Fargate and 64Mi memory overhead per pod in auto/pools. Mode and name cannot change in place; sizes can (resizing does not restart the cluster).
 ---
 
 # peernode_kubernetes_cluster (Resource)
@@ -52,7 +52,7 @@ resource "peernode_kubernetes_cluster" "batch" {
 ### Optional
 
 - `auto` (Attributes) Auto mode only: the cluster size, reserved on provider machines and paid for by the hour. Requests and limits follow Kubernetes defaults; gVisor reserves 64Mi memory per pod and no CPU. (see [below for nested schema](#nestedatt--auto))
-- `fargate` (Attributes) Fargate mode only: a cap on total pod requests. Pods require at least 100m CPU / 256Mi memory and requests equal limits; there is no CPU bursting or overcommit. gVisor shares the pod budget with no additional overhead. When omitted the platform default applies (shown after apply). (see [below for nested schema](#nestedatt--fargate))
+- `fargate` (Attributes) Fargate mode only: a cap on total pod requests. Pod requests below 100m CPU / 256Mi are raised to that pod-level floor; requests equal limits, with no CPU bursting or overcommit. gVisor shares the pod budget with no additional overhead. When omitted the platform default applies (shown after apply). (see [below for nested schema](#nestedatt--fargate))
 - `mode` (String) `fargate` (default), `auto` or `pools`. Changing it replaces the cluster.
 - `pools` (Attributes List) Pools mode only: 1-5 node pools; the first is the default for pods that do not select one. Pod resource requests/limits follow Kubernetes defaults; gVisor reserves 64Mi memory per pod and no CPU. (see [below for nested schema](#nestedatt--pools))
 

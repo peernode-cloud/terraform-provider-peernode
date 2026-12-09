@@ -100,7 +100,7 @@ func (r *clusterResource) Schema(_ context.Context, _ resource.SchemaRequest, re
 			"fargate": schema.SingleNestedAttribute{
 				Optional: true, Computed: true,
 				MarkdownDescription: "Fargate mode only: a cap on what the cluster's pods may request together. " +
-					"Pods require at least 100m CPU / 256Mi memory; requests equal limits, with no CPU bursting or overcommit. " +
+					"Pod requests below 100m CPU / 256Mi memory are raised to that pod-level floor; requests equal limits, with no CPU bursting or overcommit. " +
 					"gVisor uses the pod's shared budget and has no separate overhead. When omitted the platform default applies (shown after apply).",
 				PlanModifiers: []planmodifier.Object{objectplanmodifier.UseStateForUnknown()},
 				Attributes: map[string]schema.Attribute{
