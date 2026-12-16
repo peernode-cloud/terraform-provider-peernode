@@ -6,7 +6,8 @@ terraform {
   }
 }
 
-# The token can also come from PEERNODE_TOKEN.
+# The token can also come from PEERNODE_TOKEN or ~/.peernode/config
+# (written by `peernode login`; `profile = "work"` selects a profile).
 provider "peernode" {
   token = var.peernode_token
 }

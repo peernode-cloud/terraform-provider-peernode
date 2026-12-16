@@ -16,7 +16,9 @@ access keys here and manage objects with any S3 tool, or with the official AWS p
 endpoint (see `peernode_storage_access_key`).
 
 Create an API token in the dashboard (Settings → API tokens) and pass it as `token` or in
-`PEERNODE_TOKEN`. Kubernetes is in preview: the account must be allowed to create clusters.
+`PEERNODE_TOKEN`, or save it once with `peernode login` — the provider and the CLI share
+`~/.peernode/config` (`profile` or `PEERNODE_PROFILE` selects a profile, `PEERNODE_CONFIG_FILE`
+replaces the path). Kubernetes is in preview: the account must be allowed to create clusters.
 
 ```terraform
 terraform {
@@ -27,7 +29,8 @@ terraform {
   }
 }
 
-# The token can also come from PEERNODE_TOKEN.
+# The token can also come from PEERNODE_TOKEN or ~/.peernode/config
+# (written by `peernode login`; `profile = "work"` selects a profile).
 provider "peernode" {
   token = var.peernode_token
 }
@@ -44,4 +47,5 @@ variable "peernode_token" {
 ### Optional
 
 - `endpoint` (String) PeerNode API endpoint. Defaults to `$PEERNODE_ENDPOINT`, then `https://peernode.duckdns.org`.
-- `token` (String, Sensitive) API token (`pnk_...`, created under Settings → API tokens). Defaults to `$PEERNODE_TOKEN`.
+- `profile` (String) Profile in the PeerNode credentials file (`~/.peernode/config`, or `$PEERNODE_CONFIG_FILE`). Defaults to `$PEERNODE_PROFILE`, then `default`.
+- `token` (String, Sensitive) API token (`pnk_...`, created under Settings → API tokens). Defaults to `$PEERNODE_TOKEN`, then the profile's `token`.

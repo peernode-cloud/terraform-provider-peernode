@@ -16,7 +16,9 @@ access keys here and manage objects with any S3 tool, or with the official AWS p
 endpoint (see `peernode_storage_access_key`).
 
 Create an API token in the dashboard (Settings → API tokens) and pass it as `token` or in
-`PEERNODE_TOKEN`. Kubernetes is in preview: the account must be allowed to create clusters.
+`PEERNODE_TOKEN`, or save it once with `peernode login` — the provider and the CLI share
+`~/.peernode/config` (`profile` or `PEERNODE_PROFILE` selects a profile, `PEERNODE_CONFIG_FILE`
+replaces the path). Kubernetes is in preview: the account must be allowed to create clusters.
 
 {{ tffile "examples/provider/provider.tf" }}
 

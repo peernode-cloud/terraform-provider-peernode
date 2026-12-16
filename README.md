@@ -9,7 +9,7 @@ terraform {
   }
 }
 
-provider "peernode" {} # token from PEERNODE_TOKEN (Settings → API tokens)
+provider "peernode" {} # token from PEERNODE_TOKEN or ~/.peernode/config
 
 resource "peernode_kubernetes_cluster" "web" {
   name = "web" # fargate: pay for what the pods request
@@ -19,6 +19,11 @@ resource "peernode_kubernetes_kubeconfig" "web" {
   cluster_id = peernode_kubernetes_cluster.web.id
 }
 ```
+
+Authentication: create an API token in the dashboard (Settings → API tokens). The provider uses, in
+order, the `token` argument, `$PEERNODE_TOKEN`, then the selected profile in `~/.peernode/config`
+(`$PEERNODE_CONFIG_FILE`); `peernode login` writes that file and the CLI reads it too. Choose a
+profile with `profile = "work"` or `$PEERNODE_PROFILE` (default: `default`).
 
 | | |
 | --- | --- |

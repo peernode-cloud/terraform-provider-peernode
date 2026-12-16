@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"sync"
@@ -345,6 +347,37 @@ resource "peernode_kubernetes_cluster" "a" {
 				Check: resource.TestCheckResourceAttr("peernode_kubernetes_cluster.a", "mode", "auto"),
 			},
 		},
+	})
+}
+
+func TestTokenFromProfileFile(t *testing.T) {
+	srv := httptest.NewServer(newFakeAPI())
+	t.Cleanup(srv.Close)
+	dir := t.TempDir()
+	t.Setenv("HOME", dir)
+	t.Setenv("PEERNODE_ENDPOINT", srv.URL)
+	t.Setenv("PEERNODE_TOKEN", "")
+	t.Setenv("PEERNODE_PROFILE", "")
+	t.Setenv("PEERNODE_CONFIG_FILE", filepath.Join(dir, ".peernode", "config"))
+	if err := os.MkdirAll(filepath.Join(dir, ".peernode"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, ".peernode", "config"), []byte("[default]\ntoken = pnk_test\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	resource.UnitTest(t, resource.TestCase{
+		ProtoV6ProviderFactories: map[string]func() (tfprotov6.ProviderServer, error){
+			"peernode": providerserver.NewProtocol6WithError(New("test")()),
+		},
+		Steps: []resource.TestStep{{
+			// The fake API only accepts pnk_test; getting to "no cluster" proves
+			// the token came from the profile file.
+			Config: `
+provider "peernode" { profile = "default" }
+data "peernode_kubernetes_cluster" "x" { name = "nope" }
+`,
+			ExpectError: regexp.MustCompile(`no cluster named`),
+		}},
 	})
 }
 
